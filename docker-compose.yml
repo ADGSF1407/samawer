@@ -8,7 +8,7 @@ services:
       SAMAWER_DATABASE: /data/samawer.db
       SAMAWER_DIST: /app/frontend/dist
     volumes:
-      - ./data:/data
+      - samawer-data:/data
     restart: unless-stopped
     healthcheck:
       test:
@@ -19,4 +19,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 10s
+      start_period: 30s
+
+volumes:
+  samawer-data:

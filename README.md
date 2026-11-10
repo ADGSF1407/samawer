@@ -109,8 +109,28 @@ docker compose up --build
 # http://127.0.0.1:8000
 ```
 
+On PowerShell, set `$env:SAMAWER_SECRET_KEY = "<hex>"` instead of `export`.
+
 The image builds the frontend with Node, then runs the Flask app with Gunicorn.
-SQLite lives in the `./data` volume.
+SQLite lives in the `samawer-data` named volume, so the same Compose file works on
+Linux, macOS and Windows. Back it up with:
+
+```bash
+docker compose cp samawer:/data/samawer.db ./samawer.db.bak
+```
+
+### Windows without Docker Desktop
+
+When Docker Desktop cannot install (broken Windows component store, Home
+edition), run the engine inside WSL2 and point the Windows CLI at it:
+
+```powershell
+wsl -d Ubuntu -u root -- systemctl start docker   # engine (or use a logon task)
+$env:DOCKER_HOST = "tcp://127.0.0.1:2375"          # then use docker/compose normally
+```
+
+Bind-mounting a Windows path (`./data`) into that daemon fails from Windows
+mode flags; the named volume above avoids the problem entirely.
 
 ## API surface
 
