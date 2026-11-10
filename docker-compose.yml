@@ -1,0 +1,22 @@
+services:
+  samawer:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      SAMAWER_SECRET_KEY: ${SAMAWER_SECRET_KEY:?Set SAMAWER_SECRET_KEY before starting}
+      SAMAWER_DATABASE: /data/samawer.db
+      SAMAWER_DIST: /app/frontend/dist
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "samawer-api"
+version = "0.1.0"
+description = "SamaWér API: zero-knowledge portable health record backend."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["flask>=3.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-cov>=5.0", "ruff>=0.6"]
+server = ["gunicorn>=22.0"]
+
+[tool.setuptools]
+packages = ["samawer", "samawer.routes"]
+
+[tool.setuptools.package-data]
+samawer = ["schema.sql"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --cov=samawer --cov-report=term-missing --cov-fail-under=80"
+
+[tool.coverage.run]
+source = ["samawer"]
+omit = ["samawer/__main__.py"]
