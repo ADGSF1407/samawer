@@ -1,9 +1,18 @@
 import { defineConfig, devices } from "@playwright/test";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 const backend = path.resolve(process.cwd(), "..", "backend");
 const database = path.join(os.tmpdir(), `samawer-playwright-${Date.now()}.db`);
+const venvPython = path.join(
+  backend,
+  ".venv",
+  process.platform === "win32" ? "Scripts\\python.exe" : "bin/python"
+);
+const pythonCommand = fs.existsSync(venvPython)
+  ? `"${venvPython}" -m samawer`
+  : "python -m samawer";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -25,7 +34,7 @@ export default defineConfig({
     ...devices["Desktop Chrome"]
   },
   webServer: {
-    command: ".venv\\Scripts\\python.exe -m samawer",
+    command: pythonCommand,
     cwd: backend,
     url: "http://127.0.0.1:5001/health",
     reuseExistingServer: false,
