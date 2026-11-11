@@ -113,11 +113,29 @@ On PowerShell, set `$env:SAMAWER_SECRET_KEY = "<hex>"` instead of `export`.
 
 The image builds the frontend with Node, then runs the Flask app with Gunicorn.
 SQLite lives in the `samawer-data` named volume, so the same Compose file works on
-Linux, macOS and Windows. Back it up with:
+Linux, macOS and Windows.
+
+### Backups
+
+`.\tasks.ps1 -Task backup` (Windows) or `make backup` (Unix) takes a consistent
+online snapshot through the SQLite backup API, copies it out of the container
+into `backups/`, verifies it with `PRAGMA integrity_check` and prunes copies
+older than 30 days. A raw copy also works while the stack is stopped:
 
 ```bash
 docker compose cp samawer:/data/samawer.db ./samawer.db.bak
 ```
+
+For unattended daily runs, put the stack secret in a gitignored `.env` next to
+`docker-compose.yml` so the backup can bring the stack up on its own:
+
+```ini
+SAMAWER_SECRET_KEY=<hex>
+```
+
+On Windows without Docker Desktop, the backup task also starts the WSL engine
+through the `Samawer Docker WSL` logon task when the daemon is down. Schedule it
+daily with Task Scheduler (`tasks.ps1 -Task backup`) or cron.
 
 ### Windows without Docker Desktop
 
@@ -128,6 +146,24 @@ edition), run the engine inside WSL2 and point the Windows CLI at it:
 wsl -d Ubuntu -u root -- systemctl start docker   # engine (or use a logon task)
 $env:DOCKER_HOST = "tcp://127.0.0.1:2375"          # then use docker/compose normally
 ```
+
+WSL's `localhostForwarding` only relays services bound to `0.0.0.0`, so the
+daemon must not listen on `127.0.0.1` alone. Configure it once inside WSL:
+
+```bash
+sudo mkdir -p /etc/systemd/system/docker.service.d
+sudo tee /etc/systemd/system/docker.service.d/override.conf >/dev/null <<'EOF'
+[Service]
+ExecStart=
+ExecStart=/usr/bin/dockerd -H fd:// -H tcp://0.0.0.0:2375
+EOF
+sudo systemctl daemon-reload
+sudo systemctl restart docker
+```
+
+`docker info` from Windows then reaches the WSL engine through `127.0.0.1:2375`.
+Binding to `0.0.0.0` only exposes the API on the WSL virtual network (NAT), not
+the physical LAN.
 
 Bind-mounting a Windows path (`./data`) into that daemon fails from Windows
 mode flags; the named volume above avoids the problem entirely.

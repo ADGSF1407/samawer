@@ -11,6 +11,7 @@ htmlcov/
 # Application data
 instance/
 data/
+backups/
 *.db
 *.db-journal
 *.db-wal
