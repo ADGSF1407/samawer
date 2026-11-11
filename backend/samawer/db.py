@@ -3,19 +3,24 @@
 from __future__ import annotations
 
 import sqlite3
+import time
 from pathlib import Path
 
 import click
 from flask import current_app, g
+
+_INIT_ATTEMPTS = 30
+_INIT_BACKOFF_SECONDS = 0.1
 
 
 def get_db() -> sqlite3.Connection:
     if "db" not in g:
         database = current_app.config["DATABASE"]
         Path(database).parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(database)
+        connection = sqlite3.connect(database, timeout=5.0)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA busy_timeout = 5000")
         g.db = connection
     return g.db
 
@@ -45,12 +50,32 @@ def _migrate(connection: sqlite3.Connection) -> None:
         connection.execute("ALTER TABLE records ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
 
 
-def init_db() -> None:
-    connection = get_db()
+def _apply_schema(connection: sqlite3.Connection) -> None:
     schema = (Path(__file__).resolve().parent / "schema.sql").read_text(encoding="utf-8")
     connection.executescript(schema)
     _migrate(connection)
     connection.commit()
+
+
+def _is_locked(error: sqlite3.OperationalError) -> bool:
+    message = str(error).lower()
+    return "locked" in message or "busy" in message
+
+
+def init_db() -> None:
+    connection = get_db()
+    for attempt in range(_INIT_ATTEMPTS):
+        try:
+            _apply_schema(connection)
+            return
+        except sqlite3.OperationalError as error:
+            if not _is_locked(error) or attempt == _INIT_ATTEMPTS - 1:
+                raise
+            try:
+                connection.rollback()
+            except sqlite3.Error:
+                pass
+            time.sleep(min(_INIT_BACKOFF_SECONDS * (attempt + 1), 1.0))
 
 
 @click.command("init-db")
