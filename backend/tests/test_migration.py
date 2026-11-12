@@ -119,6 +119,14 @@ def test_migrate_data_refuses_non_empty_target(tmp_path):
         migrate_data(source_url, target_url)
 
 
+def test_autoincrement_columns_detects_audit_id():
+    from samawer.migration import _autoincrement_columns
+    from samawer.models import Base
+
+    audit = Base.metadata.tables["audit"]
+    assert _autoincrement_columns(audit) == ["id"]
+
+
 def test_migrate_data_skips_missing_tables(tmp_path):
     source_url = _seed_source(tmp_path)
     target_url = f"sqlite:///{tmp_path / 'target.db'}"

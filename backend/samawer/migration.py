@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from sqlalchemy import MetaData, create_engine, inspect, text
+from sqlalchemy import Integer, MetaData, create_engine, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.sql.schema import Table
 
@@ -20,7 +20,8 @@ def _autoincrement_columns(table: Table) -> list[str]:
     return [
         column.name
         for column in table.primary_key.columns
-        if column.autoincrement is True or (column.autoincrement == "auto" and column.integer)
+        if column.autoincrement is True
+        or (column.autoincrement == "auto" and isinstance(column.type, Integer))
     ]
 
 
@@ -36,7 +37,8 @@ def _reset_postgres_sequences(target: Engine, copied: dict[str, int]) -> None:
                 connection.execute(
                     text(
                         f"SELECT setval(pg_get_serial_sequence('{table.name}', '{column_name}'), "
-                        f'COALESCE(MAX({column_name}), 1)) FROM "{table.name}"'
+                        f'COALESCE(MAX({column_name}), 1), MAX({column_name}) IS NOT NULL) '
+                        f'FROM "{table.name}"'
                     )
                 )
 
