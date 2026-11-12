@@ -10,6 +10,23 @@ and the server only stores opaque ciphertext.
 - **Architecture**: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - **Security model**: [`docs/SECURITY.md`](docs/SECURITY.md)
 
+## Table of Contents
+
+- [Features](#features)
+- [Quick start (development)](#quick-start-development)
+  - [Environment variables](#environment-variables)
+- [Tests](#tests)
+- [Docker](#docker)
+  - [Backups](#backups)
+  - [Windows without Docker Desktop](#windows-without-docker-desktop)
+- [API surface](#api-surface)
+- [Recovery](#recovery)
+- [Changing the PIN](#changing-the-pin)
+- [Rotating the encryption key](#rotating-the-encryption-key)
+- [Offline behaviour](#offline-behaviour)
+- [Known limitations](#known-limitations)
+- [License](#license)
+
 ## Features
 
 - PIN-based account with a client-derived authentication key (the PIN never leaves the device)
@@ -147,23 +164,27 @@ wsl -d Ubuntu -u root -- systemctl start docker   # engine (or use a logon task)
 $env:DOCKER_HOST = "tcp://127.0.0.1:2375"          # then use docker/compose normally
 ```
 
-WSL's `localhostForwarding` only relays services bound to `0.0.0.0`, so the
-daemon must not listen on `127.0.0.1` alone. Configure it once inside WSL:
+WSL's `localhostForwarding` relays `127.0.0.1:2375` from Windows to the
+daemon's loopback socket inside the VM, so the engine can stay bound to
+loopback only (verified on WSL 2: the forwarded connection arrives as
+`127.0.0.1`). Configure it once inside WSL:
 
 ```bash
 sudo mkdir -p /etc/systemd/system/docker.service.d
 sudo tee /etc/systemd/system/docker.service.d/override.conf >/dev/null <<'EOF'
 [Service]
 ExecStart=
-ExecStart=/usr/bin/dockerd -H fd:// -H tcp://0.0.0.0:2375
+ExecStart=/usr/bin/dockerd -H fd:// -H tcp://127.0.0.1:2375
 EOF
 sudo systemctl daemon-reload
 sudo systemctl restart docker
 ```
 
-`docker info` from Windows then reaches the WSL engine through `127.0.0.1:2375`.
-Binding to `0.0.0.0` only exposes the API on the WSL virtual network (NAT), not
-the physical LAN.
+`docker info` from Windows then reaches the WSL engine through `127.0.0.1:2375`,
+and the unauthenticated Docker API is not reachable from the WSL virtual
+network. If a particular WSL build does not forward loopback-bound services,
+bind to `0.0.0.0` instead: WSL NAT keeps that port off the physical LAN, but any
+process in the VM can then reach the API.
 
 Bind-mounting a Windows path (`./data`) into that daemon fails from Windows
 mode flags; the named volume above avoids the problem entirely.
@@ -242,4 +263,4 @@ before a create syncs never reaches the server.
 
 ## License
 
-License to be defined before any public release.
+Released under the [MIT License](LICENSE).

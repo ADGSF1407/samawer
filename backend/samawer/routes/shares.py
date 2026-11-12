@@ -13,6 +13,7 @@ from samawer.config import (
     MAX_SHARE_TTL,
 )
 from samawer.db import get_db
+from samawer.models import Audit, Share
 from samawer.security import (
     ApiError,
     check_rate_limit,
@@ -28,12 +29,9 @@ bp = Blueprint("shares", __name__, url_prefix="/api")
 _ALLOWED_TTLS = (15 * 60, 24 * 60 * 60, 7 * 24 * 60 * 60)
 
 
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def _iso(value: datetime) -> str:
-    return value.isoformat()
+def _now():
+    # Naive UTC: SQLite strips tzinfo on round-trip, so comparisons stay consistent.
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 @bp.post("/shares")
@@ -43,6 +41,7 @@ def create_share():
     ciphertext = data.get("ciphertext")
     iv = data.get("iv")
     label = (data.get("label") or "Partage").strip()
+    
     if not isinstance(ciphertext, str) or not ciphertext:
         raise ApiError("invalid_payload", "Champ requis : ciphertext.", 400)
     if not isinstance(iv, str) or not iv:
@@ -60,25 +59,22 @@ def create_share():
     share_id = new_id()
     created = _now()
     expires = created + timedelta(seconds=ttl)
-    connection = get_db()
-    connection.execute(
-        """
-        INSERT INTO shares (
-            id, account_id, token_hash, label, ciphertext, iv, expires_at, revoked, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
-        """,
-        (
-            share_id,
-            g.account_id,
-            token_digest(token),
-            label,
-            ciphertext,
-            iv,
-            _iso(expires),
-            _iso(created),
-        ),
+    
+    session = get_db()
+    share = Share(
+        id=share_id,
+        account_id=g.account_id,
+        token_hash=token_digest(token),
+        label=label,
+        ciphertext=ciphertext,
+        iv=iv,
+        expires_at=expires,
+        revoked=0,
+        created_at=created
     )
-    connection.commit()
+    session.add(share)
+    session.commit()
+    
     return (
         jsonify(
             {
@@ -86,7 +82,7 @@ def create_share():
                     "id": share_id,
                     "token": token,
                     "label": label,
-                    "expires_at": _iso(expires),
+                    "expires_at": expires.isoformat(),
                 }
             }
         ),
@@ -97,31 +93,42 @@ def create_share():
 @bp.get("/shares")
 @require_auth
 def list_shares():
-    rows = (
+    shares = (
         get_db()
-        .execute(
-            """
-        SELECT id, label, expires_at, revoked, created_at
-        FROM shares WHERE account_id = ? ORDER BY created_at DESC
-        """,
-            (g.account_id,),
-        )
-        .fetchall()
+        .query(Share)
+        .filter(Share.account_id == g.account_id)
+        .order_by(Share.created_at.desc())
+        .all()
     )
-    return jsonify({"data": [dict(row) for row in rows]})
+    return jsonify(
+        {
+            "data": [
+                {
+                    "id": s.id,
+                    "label": s.label,
+                    "expires_at": s.expires_at.isoformat(),
+                    "revoked": s.revoked,
+                    "created_at": s.created_at.isoformat(),
+                }
+                for s in shares
+            ]
+        }
+    )
 
 
 @bp.delete("/shares/<share_id>")
 @require_auth
 def revoke_share(share_id: str):
-    connection = get_db()
-    row = connection.execute(
-        "SELECT id FROM shares WHERE id = ? AND account_id = ?", (share_id, g.account_id)
-    ).fetchone()
-    if row is None:
+    session = get_db()
+    share = (
+        session.query(Share)
+        .filter(Share.id == share_id, Share.account_id == g.account_id)
+        .first()
+    )
+    if share is None:
         raise ApiError("not_found", "Partage introuvable.", 404)
-    connection.execute("UPDATE shares SET revoked = 1 WHERE id = ?", (share_id,))
-    connection.commit()
+    share.revoked = 1
+    session.commit()
     return "", 204
 
 
@@ -129,36 +136,34 @@ def revoke_share(share_id: str):
 def read_share(token: str):
     check_rate_limit(f"public-share:{client_ip()}", 120, 60)
     digest = token_digest(token)
-    connection = get_db()
-    row = connection.execute("SELECT * FROM shares WHERE token_hash = ?", (digest,)).fetchone()
-    if row is None:
+    session = get_db()
+    share = session.query(Share).filter(Share.token_hash == digest).first()
+    
+    if share is None:
         raise ApiError("not_found", "Partage introuvable.", 404)
-    if row["revoked"]:
+    if share.revoked:
         raise ApiError("revoked", "Ce partage a été révoqué.", 410)
-    if datetime.fromisoformat(row["expires_at"]) <= _now():
+    if share.expires_at <= _now():
         raise ApiError("expired", "Ce partage a expiré.", 410)
 
-    connection.execute(
-        """
-        INSERT INTO audit (share_id, account_id, event, ip, user_agent, created_at)
-        VALUES (?, ?, 'view', ?, ?, ?)
-        """,
-        (
-            row["id"],
-            row["account_id"],
-            client_ip(),
-            (request.headers.get("User-Agent") or "")[:300],
-            _iso(_now()),
-        ),
+    audit = Audit(
+        share_id=share.id,
+        account_id=share.account_id,
+        event='view',
+        ip=client_ip(),
+        user_agent=(request.headers.get("User-Agent") or "")[:300],
+        created_at=_now()
     )
-    connection.commit()
+    session.add(audit)
+    session.commit()
+    
     return jsonify(
         {
             "data": {
-                "ciphertext": row["ciphertext"],
-                "iv": row["iv"],
-                "label": row["label"],
-                "expires_at": row["expires_at"],
+                "ciphertext": share.ciphertext,
+                "iv": share.iv,
+                "label": share.label,
+                "expires_at": share.expires_at.isoformat(),
             }
         }
     )

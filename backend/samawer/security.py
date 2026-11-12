@@ -15,6 +15,7 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from samawer.config import PHONE_PATTERN
 from samawer.db import get_db
+from samawer.models import Account, RateLimit
 
 _AUTH_ITERATIONS = 200_000
 
@@ -103,12 +104,9 @@ def require_auth(view: Callable):
         if not header.startswith("Bearer "):
             raise ApiError("unauthorized", "Authentification requise.", 401)
         account_id, version = read_token(header[7:])
-        row = (
-            get_db()
-            .execute("SELECT session_version FROM accounts WHERE id = ?", (account_id,))
-            .fetchone()
-        )
-        if row is None or row["session_version"] != version:
+        session = get_db()
+        account = session.get(Account, account_id)
+        if account is None or account.session_version != version:
             raise ApiError("session_expired", "Session expirée.", 401)
         g.account_id = account_id
         return view(*args, **kwargs)
@@ -117,32 +115,37 @@ def require_auth(view: Callable):
 
 
 def check_rate_limit(bucket: str, limit: int, window_seconds: int) -> None:
-    """Fixed-window rate limit backed by SQLite."""
+    """Fixed-window rate limit backed by SQLAlchemy."""
     now = int(time.time())
-    connection = get_db()
-    row = connection.execute(
-        "SELECT count, reset_at FROM rate_limits WHERE bucket = ?", (bucket,)
-    ).fetchone()
-    if row is None or row["reset_at"] <= now:
-        connection.execute(
-            """
-            INSERT INTO rate_limits (bucket, count, reset_at) VALUES (?, 1, ?)
-            ON CONFLICT(bucket) DO UPDATE SET count = 1, reset_at = excluded.reset_at
-            """,
-            (bucket, now + window_seconds),
-        )
-        connection.commit()
+    session = get_db()
+    row = session.get(RateLimit, bucket)
+    if row is None or row.reset_at <= now:
+        if row is None:
+            session.add(RateLimit(bucket=bucket, count=1, reset_at=now + window_seconds))
+        else:
+            row.count = 1
+            row.reset_at = now + window_seconds
+        session.commit()
         return
-    if row["count"] >= limit:
-        retry_after = max(1, row["reset_at"] - now)
+    if row.count >= limit:
+        retry_after = max(1, row.reset_at - now)
         raise ApiError(
             "rate_limited",
             "Trop de tentatives. Réessayez plus tard.",
             429,
             headers={"Retry-After": str(retry_after)},
         )
-    connection.execute("UPDATE rate_limits SET count = count + 1 WHERE bucket = ?", (bucket,))
-    connection.commit()
+    row.count += 1
+    session.commit()
+
+
+def reset_rate_limit(bucket: str) -> None:
+    """Clear a rate-limit bucket, e.g. after a successful authentication."""
+    session = get_db()
+    row = session.get(RateLimit, bucket)
+    if row is not None:
+        session.delete(row)
+        session.commit()
 
 
 def error_response(error: ApiError):

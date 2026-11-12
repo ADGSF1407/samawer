@@ -3,27 +3,30 @@
 from flask import Blueprint, g, jsonify
 
 from samawer.db import get_db
+from samawer.models import Audit, Share
 from samawer.security import require_auth
 
 bp = Blueprint("audit", __name__, url_prefix="/api")
 
-
 @bp.get("/audit")
 @require_auth
 def list_audit():
-    rows = (
-        get_db()
-        .execute(
-            """
-        SELECT a.id, a.event, a.created_at, s.label
-        FROM audit a
-        JOIN shares s ON s.id = a.share_id
-        WHERE a.account_id = ?
-        ORDER BY a.created_at DESC
-        LIMIT 200
-        """,
-            (g.account_id,),
-        )
-        .fetchall()
-    )
-    return jsonify({"data": [dict(row) for row in rows]})
+    session = get_db()
+    rows = session.query(Audit, Share.label)\
+        .join(Share, Share.id == Audit.share_id)\
+        .filter(Audit.account_id == g.account_id)\
+        .order_by(Audit.created_at.desc())\
+        .limit(200)\
+        .all()
+        
+    return jsonify({
+        "data": [
+            {
+                "id": a.id, 
+                "event": a.event, 
+                "created_at": a.created_at.isoformat(), 
+                "label": label
+            } 
+            for a, label in rows
+        ]
+    })

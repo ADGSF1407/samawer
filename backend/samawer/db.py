@@ -1,5 +1,4 @@
-"""SQLite helpers."""
-
+"""SQLAlchemy helpers."""
 from __future__ import annotations
 
 import sqlite3
@@ -8,73 +7,86 @@ from pathlib import Path
 
 import click
 from flask import current_app, g
+from sqlalchemy import create_engine, event
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import scoped_session, sessionmaker
+
+from samawer.models import Base
 
 _INIT_ATTEMPTS = 30
 _INIT_BACKOFF_SECONDS = 0.1
 
+_engines: dict[str, Engine] = {}
 
-def get_db() -> sqlite3.Connection:
-    if "db" not in g:
-        database = current_app.config["DATABASE"]
+
+def _database_url() -> str:
+    config = current_app.config
+    url = config.get("DATABASE_URL")
+    if url:
+        return url
+    return f"sqlite:///{config['DATABASE']}"
+
+
+def _engine_for(database: str, url: str) -> Engine:
+    is_sqlite = url.startswith("sqlite")
+    if is_sqlite:
         Path(database).parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(database, timeout=5.0)
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys = ON")
-        connection.execute("PRAGMA busy_timeout = 5000")
-        g.db = connection
-    return g.db
+    connect_args = {"timeout": 5.0} if is_sqlite else {}
+    engine = create_engine(url, connect_args=connect_args)
+
+    if is_sqlite:
+
+        @event.listens_for(engine, "connect")
+        def _set_sqlite_pragma(dbapi_connection, _connection_record) -> None:
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA foreign_keys = ON")
+            cursor.execute("PRAGMA busy_timeout = 5000")
+            cursor.close()
+
+    return engine
+
+
+def _engine() -> Engine:
+    url = _database_url()
+    engine = _engines.get(url)
+    if engine is None:
+        engine = _engine_for(current_app.config["DATABASE"], url)
+        _engines[url] = engine
+    return engine
+
+
+def get_db():
+    if "db" not in g:
+        g.db = scoped_session(sessionmaker(bind=_engine()))
+    return g.db()
 
 
 def close_db(_error: BaseException | None = None) -> None:
-    connection = g.pop("db", None)
-    if connection is not None:
-        connection.close()
+    factory = g.pop("db", None)
+    if factory is not None:
+        factory.remove()
 
 
-def _columns(connection: sqlite3.Connection, table: str) -> set[str]:
-    return {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
+def _apply_schema(connection) -> None:
+    Base.metadata.create_all(bind=connection)
 
 
-def _migrate(connection: sqlite3.Connection) -> None:
-    account_columns = _columns(connection, "accounts")
-    if "recovery_hash" not in account_columns:
-        connection.execute("ALTER TABLE accounts ADD COLUMN recovery_hash TEXT NOT NULL DEFAULT ''")
-    if "session_version" not in account_columns:
-        connection.execute(
-            "ALTER TABLE accounts ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0"
-        )
-    if "record_key" not in account_columns:
-        connection.execute("ALTER TABLE accounts ADD COLUMN record_key TEXT")
-    record_columns = _columns(connection, "records")
-    if "version" not in record_columns:
-        connection.execute("ALTER TABLE records ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
-
-
-def _apply_schema(connection: sqlite3.Connection) -> None:
-    schema = (Path(__file__).resolve().parent / "schema.sql").read_text(encoding="utf-8")
-    connection.executescript(schema)
-    _migrate(connection)
-    connection.commit()
-
-
-def _is_locked(error: sqlite3.OperationalError) -> bool:
+def _is_locked(error: Exception) -> bool:
     message = str(error).lower()
     return "locked" in message or "busy" in message
 
 
 def init_db() -> None:
-    connection = get_db()
+    engine = _engine()
     for attempt in range(_INIT_ATTEMPTS):
         try:
-            _apply_schema(connection)
+            with engine.connect() as connection:
+                _apply_schema(connection)
             return
-        except sqlite3.OperationalError as error:
+        except (sqlite3.OperationalError, OperationalError) as error:
             if not _is_locked(error) or attempt == _INIT_ATTEMPTS - 1:
                 raise
-            try:
-                connection.rollback()
-            except sqlite3.Error:
-                pass
             time.sleep(min(_INIT_BACKOFF_SECONDS * (attempt + 1), 1.0))
 
 

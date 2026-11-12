@@ -73,3 +73,60 @@ def test_init_db_does_not_retry_other_errors(tmp_path, monkeypatch):
             db_module.init_db()
 
     assert calls["count"] == 1
+
+
+def test_database_url_prefers_explicit_url(tmp_path):
+    app = make_app(tmp_path)
+    postgres_url = "postgresql+psycopg2://samawer:samawer@localhost:5432/samawer"
+    app.config["DATABASE_URL"] = postgres_url
+
+    with app.app_context():
+        assert db_module._database_url() == postgres_url
+
+
+def test_database_url_defaults_to_sqlite_path(tmp_path):
+    app = make_app(tmp_path)
+
+    with app.app_context():
+        assert db_module._database_url() == f"sqlite:///{app.config['DATABASE']}"
+
+
+def test_engine_for_skips_sqlite_pragmas_for_postgres(monkeypatch, tmp_path):
+    listened = []
+    monkeypatch.setattr(
+        db_module.event,
+        "listens_for",
+        lambda target, identifier: listened.append(identifier) or (lambda fn: fn),
+    )
+    requested = {}
+    real_create_engine = db_module.create_engine
+
+    def fake_create_engine(url, connect_args=None):
+        requested["url"] = url
+        requested["connect_args"] = connect_args
+        return real_create_engine("sqlite://")
+
+    monkeypatch.setattr(db_module, "create_engine", fake_create_engine)
+
+    url = "postgresql+psycopg2://samawer:samawer@localhost:5432/samawer"
+    engine = db_module._engine_for(str(tmp_path / "unused.db"), url)
+
+    assert requested["url"] == url
+    assert requested["connect_args"] == {}
+    assert listened == []
+    assert engine.url.render_as_string() == "sqlite://"
+
+
+def test_engine_for_attaches_pragmas_to_sqlite(monkeypatch, tmp_path):
+    listened = []
+    monkeypatch.setattr(
+        db_module.event,
+        "listens_for",
+        lambda target, identifier: listened.append(identifier) or (lambda fn: fn),
+    )
+
+    database = str(tmp_path / "test.db")
+    engine = db_module._engine_for(database, f"sqlite:///{database}")
+
+    assert listened == ["connect"]
+    assert engine.url.database == database

@@ -2,6 +2,8 @@
 
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import text
+
 from samawer.db import get_db
 from tests.conftest import register_payload
 
@@ -60,10 +62,12 @@ def test_revoke_missing_share(client, account) -> None:
 def test_expired_share_is_gone(client, app, account) -> None:
     token = _share(client, account["headers"]).get_json()["data"]["token"]
     with app.app_context():
-        past = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
-        connection = get_db()
-        connection.execute("UPDATE shares SET expires_at = ?", (past,))
-        connection.commit()
+        past = (datetime.now(timezone.utc) - timedelta(minutes=1)).strftime(
+            "%Y-%m-%d %H:%M:%S.%f"
+        )
+        session = get_db()
+        session.execute(text("UPDATE shares SET expires_at = :past"), {"past": past})
+        session.commit()
     response = client.get(f"/api/public/shares/{token}")
     assert response.status_code == 410
     assert response.get_json()["error"]["code"] == "expired"

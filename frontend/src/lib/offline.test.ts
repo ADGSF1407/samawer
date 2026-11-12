@@ -249,4 +249,128 @@ describe("offline queue", () => {
     expect(result).toEqual({ synced: 0, pending: 1, conflict: false });
     expect(createRecord).not.toHaveBeenCalled();
   });
+
+  it("drops a delete whose record is already gone", async () => {
+    await replaceServerRecords(ACCOUNT, [row("srv-1")]);
+    await queueDelete(ACCOUNT, "srv-1");
+    vi.mocked(deleteRecord).mockRejectedValue(new ApiError(404, "gone"));
+
+    const result = await syncOutbox(session());
+
+    expect(result).toEqual({ synced: 1, pending: 0, conflict: false });
+    expect(await readCachedRecords(ACCOUNT)).toEqual([]);
+  });
+
+  it("applies a newer edit made while a create is in flight", async () => {
+    const created = await queueCreate(ACCOUNT, "allergy", { iv: "iv-1", ciphertext: "ct-1" });
+    vi.mocked(createRecord).mockImplementation(async () => {
+      await queueUpdate(ACCOUNT, created.id, "allergy", { iv: "iv-3", ciphertext: "ct-3" });
+      return row("srv-1", { ciphertext: "ct-1", version: 1 });
+    });
+    vi.mocked(updateRecord).mockResolvedValue(row("srv-1", { ciphertext: "ct-3", version: 2 }));
+
+    const result = await syncOutbox(session());
+
+    expect(updateRecord).toHaveBeenCalledWith(
+      expect.anything(),
+      "srv-1",
+      "allergy",
+      { iv: "iv-3", ciphertext: "ct-3" },
+      1
+    );
+    expect(result).toEqual({ synced: 1, pending: 0, conflict: false });
+    expect((await readCachedRecords(ACCOUNT))[0].ciphertext).toBe("ct-3");
+  });
+
+  it("keeps a newer edit made while an update is in flight", async () => {
+    await replaceServerRecords(ACCOUNT, [row("srv-1")]);
+    await queueUpdate(ACCOUNT, "srv-1", "allergy", { iv: "iv-2", ciphertext: "ct-2" });
+    vi.mocked(updateRecord).mockImplementation(async () => {
+      await queueUpdate(ACCOUNT, "srv-1", "allergy", { iv: "iv-3", ciphertext: "ct-3" });
+      return row("srv-1", { ciphertext: "ct-2", version: 2 });
+    });
+
+    const result = await syncOutbox(session());
+
+    expect(result).toEqual({ synced: 1, pending: 1, conflict: false });
+    const cached = await readCachedRecords(ACCOUNT);
+    expect(cached[0].ciphertext).toBe("ct-3");
+    expect(cached[0].pending).toBe("update");
+  });
+
+  it("preserves a delete queued while an update is in flight", async () => {
+    await replaceServerRecords(ACCOUNT, [row("srv-1")]);
+    await queueUpdate(ACCOUNT, "srv-1", "allergy", { iv: "iv-2", ciphertext: "ct-2" });
+    vi.mocked(updateRecord).mockImplementation(async () => {
+      await queueDelete(ACCOUNT, "srv-1");
+      return row("srv-1", { ciphertext: "ct-2", version: 2 });
+    });
+
+    const result = await syncOutbox(session());
+
+    expect(result).toEqual({ synced: 1, pending: 1, conflict: false });
+    expect((await readCachedRecords(ACCOUNT))[0].pending).toBe("delete");
+  });
+
+  it("ignores updates for unknown or deleting local records", async () => {
+    expect(await queueUpdate(ACCOUNT, "missing", "allergy", { iv: "iv", ciphertext: "ct" })).toBeNull();
+
+    await replaceServerRecords(ACCOUNT, [row("srv-1")]);
+    await queueDelete(ACCOUNT, "srv-1");
+    expect(await queueUpdate(ACCOUNT, "srv-1", "allergy", { iv: "iv", ciphertext: "ct" })).toBeNull();
+  });
+
+  it("ignores deletes for unknown local records", async () => {
+    await queueDelete(ACCOUNT, "missing");
+    expect(await pendingCount(ACCOUNT)).toBe(0);
+  });
+
+  it("coalesces repeated edits into a single update", async () => {
+    await replaceServerRecords(ACCOUNT, [row("srv-1")]);
+    await queueUpdate(ACCOUNT, "srv-1", "allergy", { iv: "iv-2", ciphertext: "ct-2" });
+    await queueUpdate(ACCOUNT, "srv-1", "allergy", { iv: "iv-3", ciphertext: "ct-3" });
+    vi.mocked(updateRecord).mockResolvedValue(row("srv-1", { ciphertext: "ct-3", version: 2 }));
+
+    await syncOutbox(session());
+
+    expect(updateRecord).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(updateRecord).mock.calls[0][3]).toEqual({
+      iv: "iv-3",
+      ciphertext: "ct-3"
+    });
+  });
+});
+
+describe("forcePendingUpdates", () => {
+  it("refuses to run without a token", async () => {
+    await expect(forcePendingUpdates(session(null))).rejects.toMatchObject({ status: 0 });
+  });
+
+  it("skips create operations", async () => {
+    await queueCreate(ACCOUNT, "allergy", { iv: "iv", ciphertext: "ct" });
+    vi.mocked(listRecords).mockResolvedValue([]);
+    vi.mocked(createRecord).mockResolvedValue(row("srv-1"));
+
+    const result = await forcePendingUpdates(session());
+
+    expect(result).toEqual({ synced: 1, pending: 0, conflict: false });
+  });
+
+  it("leaves updates alone when the record is missing from the server", async () => {
+    await replaceServerRecords(ACCOUNT, [row("srv-1")]);
+    await queueUpdate(ACCOUNT, "srv-1", "allergy", { iv: "iv-2", ciphertext: "ct-2" });
+    vi.mocked(listRecords).mockResolvedValue([]);
+    vi.mocked(updateRecord).mockRejectedValue(new ApiError(409, "conflict", "conflict"));
+
+    const result = await forcePendingUpdates(session());
+
+    expect(result).toEqual({ synced: 0, pending: 1, conflict: true });
+    expect(updateRecord).toHaveBeenCalledWith(
+      expect.anything(),
+      "srv-1",
+      "allergy",
+      { iv: "iv-2", ciphertext: "ct-2" },
+      1
+    );
+  });
 });
