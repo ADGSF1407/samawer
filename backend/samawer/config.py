@@ -56,6 +56,7 @@ def default_config() -> dict:
             "SAMAWER_DATABASE",
             os.path.join(BASE_DIR.parents[1], "instance", "samawer.db"),
         ),
+        "DATABASE_URL": os.environ.get("SAMAWER_DATABASE_URL") or None,
         "TOKEN_MAX_AGE": TOKEN_MAX_AGE,
         "TRUSTED_PROXIES": _trusted_proxies(),
         "HSTS_SECONDS": _hsts_seconds(),

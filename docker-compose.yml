@@ -6,9 +6,13 @@ services:
     environment:
       SAMAWER_SECRET_KEY: ${SAMAWER_SECRET_KEY:?Set SAMAWER_SECRET_KEY before starting}
       SAMAWER_DATABASE: /data/samawer.db
+      SAMAWER_DATABASE_URL: ${SAMAWER_DATABASE_URL:-}
       SAMAWER_DIST: /app/frontend/dist
     volumes:
       - samawer-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test:
@@ -21,5 +25,24 @@ services:
       retries: 3
       start_period: 30s
 
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: samawer
+      POSTGRES_PASSWORD: ${SAMAWER_PG_PASSWORD:?Set SAMAWER_PG_PASSWORD before starting}
+      POSTGRES_DB: samawer
+    volumes:
+      - samawer-pg:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "pg_isready -U samawer -d samawer"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
 volumes:
   samawer-data:
+  samawer-pg:
