@@ -41,7 +41,7 @@ def create_share():
     ciphertext = data.get("ciphertext")
     iv = data.get("iv")
     label = (data.get("label") or "Partage").strip()
-    
+
     if not isinstance(ciphertext, str) or not ciphertext:
         raise ApiError("invalid_payload", "Champ requis : ciphertext.", 400)
     if not isinstance(iv, str) or not iv:
@@ -59,7 +59,7 @@ def create_share():
     share_id = new_id()
     created = _now()
     expires = created + timedelta(seconds=ttl)
-    
+
     session = get_db()
     share = Share(
         id=share_id,
@@ -70,11 +70,11 @@ def create_share():
         iv=iv,
         expires_at=expires,
         revoked=0,
-        created_at=created
+        created_at=created,
     )
     session.add(share)
     session.commit()
-    
+
     return (
         jsonify(
             {
@@ -121,9 +121,7 @@ def list_shares():
 def revoke_share(share_id: str):
     session = get_db()
     share = (
-        session.query(Share)
-        .filter(Share.id == share_id, Share.account_id == g.account_id)
-        .first()
+        session.query(Share).filter(Share.id == share_id, Share.account_id == g.account_id).first()
     )
     if share is None:
         raise ApiError("not_found", "Partage introuvable.", 404)
@@ -138,7 +136,7 @@ def read_share(token: str):
     digest = token_digest(token)
     session = get_db()
     share = session.query(Share).filter(Share.token_hash == digest).first()
-    
+
     if share is None:
         raise ApiError("not_found", "Partage introuvable.", 404)
     if share.revoked:
@@ -149,14 +147,14 @@ def read_share(token: str):
     audit = Audit(
         share_id=share.id,
         account_id=share.account_id,
-        event='view',
+        event="view",
         ip=client_ip(),
         user_agent=(request.headers.get("User-Agent") or "")[:300],
-        created_at=_now()
+        created_at=_now(),
     )
     session.add(audit)
     session.commit()
-    
+
     return jsonify(
         {
             "data": {

@@ -37,7 +37,7 @@ def _reset_postgres_sequences(target: Engine, copied: dict[str, int]) -> None:
                 connection.execute(
                     text(
                         f"SELECT setval(pg_get_serial_sequence('{table.name}', '{column_name}'), "
-                        f'COALESCE(MAX({column_name}), 1), MAX({column_name}) IS NOT NULL) '
+                        f"COALESCE(MAX({column_name}), 1), MAX({column_name}) IS NOT NULL) "
                         f'FROM "{table.name}"'
                     )
                 )

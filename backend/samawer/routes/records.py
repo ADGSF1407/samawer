@@ -15,9 +15,11 @@ bp = Blueprint("records", __name__, url_prefix="/api/records")
 
 RECORD_TYPES = ("profile", "allergy", "condition", "medication", "observation")
 
+
 def _now() -> datetime:
     # Naive UTC: SQLite strips tzinfo on round-trip, so comparisons stay consistent.
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
 
 def _payload() -> tuple[str, str, str, int | None]:
     data = request.get_json(silent=True) or {}
@@ -39,6 +41,7 @@ def _payload() -> tuple[str, str, str, int | None]:
         raise ApiError("invalid_payload", "Version invalide.", 400)
     return record_type, ciphertext, iv, version
 
+
 def _conflict() -> ApiError:
     return ApiError(
         "conflict",
@@ -46,9 +49,11 @@ def _conflict() -> ApiError:
         409,
     )
 
+
 def _check_version(record: Record, expected: int | None) -> None:
     if expected is not None and expected != record.version:
         raise _conflict()
+
 
 def _serialize(record: Record) -> dict:
     return {
@@ -60,6 +65,7 @@ def _serialize(record: Record) -> dict:
         "created_at": record.created_at.isoformat(),
         "updated_at": record.updated_at.isoformat(),
     }
+
 
 @bp.get("")
 @require_auth
@@ -74,6 +80,7 @@ def list_records():
     rows = query.order_by(Record.updated_at.desc()).all()
     return jsonify({"data": [_serialize(row) for row in rows]})
 
+
 @bp.post("")
 @require_auth
 def create_record():
@@ -87,11 +94,12 @@ def create_record():
         iv=iv,
         version=1,
         created_at=_now(),
-        updated_at=_now()
+        updated_at=_now(),
     )
     session.add(record)
     session.commit()
     return jsonify({"data": _serialize(record)}), 201
+
 
 @bp.put("/<record_id>")
 @require_auth
@@ -104,10 +112,10 @@ def update_record(record_id: str):
     )
     if not record:
         raise ApiError("not_found", "Donnée introuvable.", 404)
-    
+
     record_type, ciphertext, iv, expected = _payload()
     _check_version(record, expected)
-    
+
     record.type = record_type
     record.ciphertext = ciphertext
     record.iv = iv
@@ -115,6 +123,7 @@ def update_record(record_id: str):
     record.updated_at = _now()
     session.commit()
     return jsonify({"data": _serialize(record)})
+
 
 @bp.delete("/<record_id>")
 @require_auth
@@ -135,7 +144,7 @@ def delete_record(record_id: str):
             expected = int(raw_version)
         except ValueError as exc:
             raise ApiError("invalid_payload", "Version invalide.", 400) from exc
-    
+
     _check_version(record, expected)
     session.delete(record)
     session.commit()

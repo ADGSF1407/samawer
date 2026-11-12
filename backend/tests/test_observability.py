@@ -29,9 +29,7 @@ def test_request_logs_json_event(app, caplog):
         client = app.test_client()
         client.get("/health")
 
-    records = [
-        r for r in caplog.records if getattr(r, "event", "") == "http_request"
-    ]
+    records = [r for r in caplog.records if getattr(r, "event", "") == "http_request"]
     assert records, "expected one http_request log record"
     payload = json.loads(records[-1].getMessage())
     assert payload["method"] == "GET"

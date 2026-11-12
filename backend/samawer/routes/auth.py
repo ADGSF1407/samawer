@@ -239,7 +239,7 @@ def change_pin():
     account.auth_salt = values["auth_salt"]
     account.auth_hash = hash_auth_key(values["auth_key"], values["auth_salt"])
     account.wrapped_dek = values["wrapped_dek"]
-    
+
     session.commit()
     return jsonify(
         {
@@ -362,9 +362,7 @@ def rotate_finalize():
     try:
         rotation = _rotation(session, rotation_id)
         current = (
-            session.query(func.count(Record.id))
-            .filter(Record.account_id == g.account_id)
-            .scalar()
+            session.query(func.count(Record.id)).filter(Record.account_id == g.account_id).scalar()
         )
         staged = (
             session.query(func.count(RotationItem.record_id))
@@ -389,9 +387,7 @@ def rotate_finalize():
 
         items = {
             item.record_id: item
-            for item in session.query(RotationItem).filter(
-                RotationItem.rotation_id == rotation_id
-            )
+            for item in session.query(RotationItem).filter(RotationItem.rotation_id == rotation_id)
         }
         records = (
             session.query(Record)

@@ -3,8 +3,9 @@ from sqlalchemy.orm import declarative_base
 
 Base = declarative_base()
 
+
 class Account(Base):
-    __tablename__ = 'accounts'
+    __tablename__ = "accounts"
     id = Column(String, primary_key=True)
     phone = Column(String, unique=True, nullable=False)
     auth_salt = Column(String, nullable=False)
@@ -17,10 +18,11 @@ class Account(Base):
     session_version = Column(Integer, default=0, nullable=False)
     created_at = Column(DateTime, nullable=False)
 
+
 class Record(Base):
-    __tablename__ = 'records'
+    __tablename__ = "records"
     id = Column(String, primary_key=True)
-    account_id = Column(String, ForeignKey('accounts.id'), nullable=False)
+    account_id = Column(String, ForeignKey("accounts.id"), nullable=False)
     type = Column(String, nullable=False)
     ciphertext = Column(Text, nullable=False)
     iv = Column(String, nullable=False)
@@ -28,16 +30,18 @@ class Record(Base):
     created_at = Column(DateTime, nullable=False)
     updated_at = Column(DateTime, nullable=False)
 
+
 class RateLimit(Base):
-    __tablename__ = 'rate_limits'
+    __tablename__ = "rate_limits"
     bucket = Column(String, primary_key=True)
     count = Column(Integer, nullable=False)
     reset_at = Column(Integer, nullable=False)
 
+
 class Share(Base):
-    __tablename__ = 'shares'
+    __tablename__ = "shares"
     id = Column(String, primary_key=True)
-    account_id = Column(String, ForeignKey('accounts.id'), nullable=False)
+    account_id = Column(String, ForeignKey("accounts.id"), nullable=False)
     token_hash = Column(String, unique=True, nullable=False)
     label = Column(String, nullable=False)
     ciphertext = Column(Text, nullable=False)
@@ -46,26 +50,29 @@ class Share(Base):
     revoked = Column(Integer, default=0, nullable=False)
     created_at = Column(DateTime, nullable=False)
 
+
 class Audit(Base):
-    __tablename__ = 'audit'
+    __tablename__ = "audit"
     id = Column(Integer, primary_key=True, autoincrement=True)
-    share_id = Column(String, ForeignKey('shares.id'), nullable=False)
-    account_id = Column(String, ForeignKey('accounts.id'), nullable=False)
+    share_id = Column(String, ForeignKey("shares.id"), nullable=False)
+    account_id = Column(String, ForeignKey("accounts.id"), nullable=False)
     event = Column(String, nullable=False)
     ip = Column(String)
     user_agent = Column(String)
     created_at = Column(DateTime, nullable=False)
 
+
 class Rotation(Base):
-    __tablename__ = 'rotations'
+    __tablename__ = "rotations"
     id = Column(String, primary_key=True)
-    account_id = Column(String, ForeignKey('accounts.id', ondelete='CASCADE'), nullable=False)
+    account_id = Column(String, ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False)
     record_key = Column(String, nullable=False)
     created_at = Column(DateTime, nullable=False)
 
+
 class RotationItem(Base):
-    __tablename__ = 'rotation_items'
-    rotation_id = Column(String, ForeignKey('rotations.id', ondelete='CASCADE'), primary_key=True)
+    __tablename__ = "rotation_items"
+    rotation_id = Column(String, ForeignKey("rotations.id", ondelete="CASCADE"), primary_key=True)
     record_id = Column(String, primary_key=True)
     ciphertext = Column(Text, nullable=False)
     iv = Column(String, nullable=False)

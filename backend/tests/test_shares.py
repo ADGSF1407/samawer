@@ -62,9 +62,7 @@ def test_revoke_missing_share(client, account) -> None:
 def test_expired_share_is_gone(client, app, account) -> None:
     token = _share(client, account["headers"]).get_json()["data"]["token"]
     with app.app_context():
-        past = (datetime.now(timezone.utc) - timedelta(minutes=1)).strftime(
-            "%Y-%m-%d %H:%M:%S.%f"
-        )
+        past = (datetime.now(timezone.utc) - timedelta(minutes=1)).strftime("%Y-%m-%d %H:%M:%S.%f")
         session = get_db()
         session.execute(text("UPDATE shares SET expires_at = :past"), {"past": past})
         session.commit()
