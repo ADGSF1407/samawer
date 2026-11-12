@@ -13,7 +13,8 @@
     "test:unit": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
-    "test:playwright": "playwright test"
+    "test:playwright": "playwright test",
+    "i18n:apply-corrections": "node scripts/apply-wolof-corrections.mjs"
   },
   "dependencies": {
     "idb": "^8.0.0",
