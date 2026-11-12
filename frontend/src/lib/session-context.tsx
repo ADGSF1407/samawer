@@ -9,6 +9,7 @@ import {
 
 import { clearAccount, syncOutbox } from "./offline";
 import * as auth from "./session";
+import * as api from "./api";
 
 interface SessionContextValue {
   session: auth.Session | null;
@@ -19,6 +20,7 @@ interface SessionContextValue {
   recover: (phone: string, code: string, newPin: string) => Promise<string>;
   changePin: (oldPin: string, newPin: string) => Promise<void>;
   rotate: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
   logout: () => void;
   forget: () => Promise<void>;
 }
@@ -91,6 +93,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setSession(null);
   }, [account]);
 
+  const deleteAccount = useCallback(async () => {
+    if (!session) throw new Error("Aucune session active.");
+    await api.deleteAccount(session);
+    if (account) await clearAccount(account.phone);
+    auth.forgetAccount();
+    setAccount(null);
+    setSession(null);
+  }, [session, account]);
+
   const value = useMemo<SessionContextValue>(
     () => ({
       session,
@@ -101,10 +112,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       recover,
       changePin,
       rotate,
+      deleteAccount,
       logout,
       forget
     }),
-    [session, account, register, login, unlock, recover, changePin, rotate, logout, forget]
+    [session, account, register, login, unlock, recover, changePin, rotate, deleteAccount, logout, forget]
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

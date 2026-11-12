@@ -149,3 +149,7 @@ export function fetchPublicShare(token: string): Promise<PublicShare> {
 export function listAudit(session: Session): Promise<AuditEvent[]> {
   return request<AuditEvent[]>("/api/audit", {}, session);
 }
+
+export function deleteAccount(session: Session): Promise<void> {
+  return request<void>("/api/auth/account", { method: "DELETE" }, session);
+}

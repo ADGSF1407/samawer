@@ -89,6 +89,15 @@ const dictionary: Record<Lang, Record<string, string>> = {
     "settings.rotateAction": "Changer la clé",
     "settings.rotateWorking": "Réchiffrement…",
     "settings.rotateSuccess": "Clé changée. Les autres sessions sont déconnectées.",
+    "settings.deleteTitle": "Supprimer le dossier",
+    "settings.deleteHint":
+      "Efface définitivement toutes vos données du serveur et de cet appareil. Cette action est irréversible.",
+    "settings.deleteAction": "Supprimer le dossier",
+    "settings.deleteConfirmText":
+      "Cette action est définitive : vos enregistrements, partages et l'historique d'accès seront effacés, et vous serez déconnecté. Le numéro pourra être réinscrit ensuite.",
+    "settings.deleteConfirmAction": "Confirmer la suppression",
+    "settings.deleteCancel": "Annuler",
+    "settings.deleteWorking": "Suppression…",
     "audit.title": "Journal d'accès",
     "audit.empty": "Aucun accès enregistré.",
     "audit.view": "Consultation",
@@ -179,6 +188,15 @@ const dictionary: Record<Lang, Record<string, string>> = {
     "settings.rotateAction": "Soppi clé bi",
     "settings.rotateWorking": "Muy denc…",
     "settings.rotateSuccess": "Clé bi soppiku na. Bépp session bu ëpp dañu ko tëj.",
+    "settings.deleteTitle": "Fàbb ci sa dossier",
+    "settings.deleteHint":
+      "Dafay fàbb bépp data ci serveer bi ak ci telefon bii. Diiwaatul, dul taxa añu jàll.",
+    "settings.deleteAction": "Fàbb ci sa dossier",
+    "settings.deleteConfirmText":
+      "Loolu diiwaatul : ay denc yu sa dossier, ay partages ak listin bi duggu, ñu lépp dinañu fàbb, te duggu dëddu. Numéro bi mën na ñu ko jot dëpp.",
+    "settings.deleteConfirmAction": "Mànda : fàbb ci",
+    "settings.deleteCancel": "Defal",
+    "settings.deleteWorking": "Muy fàbb…",
     "audit.title": "Xam-xam u duggu",
     "audit.empty": "Amul duggu bu ñu bind.",
     "audit.view": "Jàng",

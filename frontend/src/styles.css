@@ -117,6 +117,16 @@ a:focus-visible {
   border: 1px solid rgba(224, 82, 82, 0.35);
 }
 
+.card.danger {
+  border-color: rgba(224, 82, 82, 0.35);
+}
+
+.danger-actions {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
 .link-button {
   background: none;
   color: var(--muted);

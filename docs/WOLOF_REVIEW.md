@@ -83,6 +83,13 @@ Please review the `Wolof` column for accuracy, tone, and correctness.
 | settings.rotateAction | Changer la clé | Soppi clé bi | |
 | settings.rotateWorking | Réchiffrement… | Muy denc… | |
 | settings.rotateSuccess | Clé changée. Les autres sessions sont déconnectées. | Clé bi soppiku na. Bépp session bu ëpp dañu ko tëj. | |
+| settings.deleteTitle | Supprimer le dossier | Fàbb ci sa dossier | |
+| settings.deleteHint | Efface définitivement toutes vos données du serveur et de cet appareil. Cette action est irréversible. | Dafay fàbb bépp data ci serveer bi ak ci telefon bii. Diiwaatul, dul taxa añu jàll. | |
+| settings.deleteAction | Supprimer le dossier | Fàbb ci sa dossier | |
+| settings.deleteConfirmText | Cette action est définitive : vos enregistrements, partages et l'historique d'accès seront effacés, et vous serez déconnecté. Le numéro pourra être réinscrit ensuite. | Loolu diiwaatul : ay denc yu sa dossier, ay partages ak listin bi duggu, ñu lépp dinañu fàbb, te duggu dëddu. Numéro bi mën na ñu ko jot dëpp. | |
+| settings.deleteConfirmAction | Confirmer la suppression | Mànda : fàbb ci | |
+| settings.deleteCancel | Annuler | Defal | |
+| settings.deleteWorking | Suppression… | Muy fàbb… | |
 | audit.title | Journal d'accès | Xam-xam u duggu | |
 | audit.empty | Aucun accès enregistré. | Amul duggu bu ñu bind. | |
 | audit.view | Consultation | Jàng | |

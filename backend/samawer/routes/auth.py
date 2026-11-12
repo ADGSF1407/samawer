@@ -9,7 +9,7 @@ from flask import Blueprint, g, jsonify, request
 from sqlalchemy import func
 
 from samawer.db import get_db
-from samawer.models import Account, Record, Rotation, RotationItem
+from samawer.models import Account, Audit, Record, Rotation, RotationItem, Share
 from samawer.security import (
     ApiError,
     check_rate_limit,
@@ -440,3 +440,50 @@ def me():
             }
         }
     )
+
+
+@bp.delete("/account")
+@require_auth
+def delete_account():
+    """Erase the authenticated account and all of its data (NFR-06).
+
+    Every account-owned row is purged, including the audit history. A single
+    anonymous "account_deleted" entry is kept without any link to the purged
+    rows, as described in docs/COMPLIANCE.md section 3.2.
+    """
+    _limit("delete_account", 3, 3600)
+    session = get_db()
+    try:
+        session.query(RotationItem).filter(
+            RotationItem.rotation_id.in_(
+                session.query(Rotation.id).filter(Rotation.account_id == g.account_id)
+            )
+        ).delete(synchronize_session=False)
+        session.query(Rotation).filter(Rotation.account_id == g.account_id).delete(
+            synchronize_session=False
+        )
+        session.query(Record).filter(Record.account_id == g.account_id).delete(
+            synchronize_session=False
+        )
+        session.query(Audit).filter(Audit.account_id == g.account_id).delete(
+            synchronize_session=False
+        )
+        session.query(Share).filter(Share.account_id == g.account_id).delete(
+            synchronize_session=False
+        )
+        session.add(
+            Audit(
+                event="account_deleted",
+                account_id=None,
+                share_id=None,
+                ip=client_ip(),
+                user_agent=request.user_agent.string or None,
+                created_at=_now(),
+            )
+        )
+        session.query(Account).filter(Account.id == g.account_id).delete(synchronize_session=False)
+        session.commit()
+    except BaseException:
+        session.rollback()
+        raise
+    return jsonify({"data": {"deleted": True}})

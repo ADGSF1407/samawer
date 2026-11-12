@@ -54,8 +54,10 @@ class Share(Base):
 class Audit(Base):
     __tablename__ = "audit"
     id = Column(Integer, primary_key=True, autoincrement=True)
-    share_id = Column(String, ForeignKey("shares.id"), nullable=False)
-    account_id = Column(String, ForeignKey("accounts.id"), nullable=False)
+    # Nullable so the final "account_deleted" entry can outlive the account
+    # it described without holding a foreign key to purged rows (NFR-06).
+    share_id = Column(String, ForeignKey("shares.id"), nullable=True)
+    account_id = Column(String, ForeignKey("accounts.id"), nullable=True)
     event = Column(String, nullable=False)
     ip = Column(String)
     user_agent = Column(String)

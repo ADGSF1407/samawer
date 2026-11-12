@@ -5,7 +5,7 @@ import { useSession } from "../lib/session-context";
 
 export function SettingsPage() {
   const { t } = useI18n();
-  const { session, changePin, rotate } = useSession();
+  const { session, changePin, rotate, deleteAccount } = useSession();
   const [oldPin, setOldPin] = useState("");
   const [newPin, setNewPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
@@ -15,6 +15,9 @@ export function SettingsPage() {
   const [rotating, setRotating] = useState(false);
   const [rotateError, setRotateError] = useState("");
   const [rotateDone, setRotateDone] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   if (!session) return null;
   const offline = !session.token;
@@ -52,6 +55,17 @@ export function SettingsPage() {
       setRotateError((err as Error).message);
     } finally {
       setRotating(false);
+    }
+  };
+
+  const submitDelete = async () => {
+    setDeleteError("");
+    setDeleting(true);
+    try {
+      await deleteAccount();
+    } catch (err) {
+      setDeleteError((err as Error).message);
+      setDeleting(false);
     }
   };
 
@@ -154,6 +168,49 @@ export function SettingsPage() {
         >
           {rotating ? t("settings.rotateWorking") : t("settings.rotateAction")}
         </button>
+      </article>
+
+      <article className="card danger">
+        <div className="card-head">
+          <h2>{t("settings.deleteTitle")}</h2>
+        </div>
+        <p className="muted small">{t("settings.deleteHint")}</p>
+        {deleteError && (
+          <p className="alert" role="alert">
+            {deleteError}
+          </p>
+        )}
+        {confirmDelete ? (
+          <div className="share-form">
+            <p>{t("settings.deleteConfirmText")}</p>
+            <div className="danger-actions">
+              <button
+                type="button"
+                className="danger"
+                onClick={submitDelete}
+                disabled={deleting || offline}
+              >
+                {deleting ? t("settings.deleteWorking") : t("settings.deleteConfirmAction")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                disabled={deleting}
+              >
+                {t("settings.deleteCancel")}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="danger"
+            onClick={() => setConfirmDelete(true)}
+            disabled={offline}
+          >
+            {t("settings.deleteAction")}
+          </button>
+        )}
       </article>
     </section>
   );

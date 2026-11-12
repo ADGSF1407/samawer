@@ -4,6 +4,7 @@ import {
   ApiError,
   createRecord,
   createShare,
+  deleteAccount,
   deleteRecord,
   fetchPublicShare,
   isNetworkError,
@@ -165,5 +166,16 @@ describe("endpoint helpers", () => {
     expect(calls[2][0]).toBe("/api/audit");
     expect(calls[3][0]).toBe("/api/public/shares/token%20with%20spaces");
     expect(headersOf([calls[3][0], calls[3][1]]).get("Authorization")).toBeNull();
+  });
+
+  it("sends the account deletion request with the bearer token", async () => {
+    const spy = stubFetch(async () => jsonResponse({ data: { deleted: true } }));
+
+    await expect(deleteAccount(session)).resolves.toEqual({ deleted: true });
+
+    const [path, init] = spy.mock.calls[0] as [RequestInfo | URL, RequestInit?];
+    expect(path).toBe("/api/auth/account");
+    expect(init?.method).toBe("DELETE");
+    expect(headersOf([path, init]).get("Authorization")).toBe("Bearer token-1");
   });
 });
