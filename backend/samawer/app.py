@@ -8,6 +8,7 @@ from flask import Flask, abort, jsonify, request, send_from_directory
 
 from samawer import db
 from samawer.config import DIST_DIR, default_config
+from samawer.observability import init_observability
 from samawer.routes.audit import bp as audit_bp
 from samawer.routes.auth import bp as auth_bp
 from samawer.routes.health import bp as health_bp
@@ -30,6 +31,8 @@ def create_app(config: dict | None = None) -> Flask:
     app.register_blueprint(records_bp)
     app.register_blueprint(shares_bp)
     app.register_blueprint(audit_bp)
+
+    init_observability(app)
 
     @app.errorhandler(ApiError)
     def handle_api_error(error: ApiError):
